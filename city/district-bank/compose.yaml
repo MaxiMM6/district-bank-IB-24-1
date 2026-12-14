@@ -5,6 +5,7 @@ name: d4-bank
 services:
   web:
     build: .
+    container_name: bank
     env_file: .env
     environment:
       DATA_DIR: /data

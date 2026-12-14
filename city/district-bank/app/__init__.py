@@ -265,20 +265,24 @@ def create_app(test_config: dict | None = None):
     @app.route("/history")
     @login_required
     def history():
-        """ИБ: история операций (все переводы)."""
+        """ИБ: житель видит только свои переводы; кассир/контролёр — все."""
         db = get_db()
-        transfers = db.execute(
-            "SELECT t.*, fa.number AS from_number, ta.number AS to_number FROM transfers t "
-            "LEFT JOIN accounts fa ON fa.id = t.from_id JOIN accounts ta ON ta.id = t.to_id "
-            "ORDER BY t.id DESC LIMIT 100"
-        ).fetchall()
+        user_roles = current_user().get("roles", [])
+        if "кассир" in user_roles or "контролёр_банка" in user_roles:
+            transfers = db.execute(
+                "SELECT t.*, fa.number AS from_number, ta.number AS to_number FROM transfers t "
+                "LEFT JOIN accounts fa ON fa.id = t.from_id JOIN accounts ta ON ta.id = t.to_id "
+                "ORDER BY t.id DESC LIMIT 100"
+            ).fetchall()
+        else:
+            transfers = db.execute(
+                "SELECT t.*, fa.number AS from_number, ta.number AS to_number FROM transfers t "
+                "LEFT JOIN accounts fa ON fa.id = t.from_id JOIN accounts ta ON ta.id = t.to_id "
+                "WHERE t.from_id IN (SELECT id FROM accounts WHERE owner_sub = ?) "
+                "OR t.to_id IN (SELECT id FROM accounts WHERE owner_sub = ?) "
+                "ORDER BY t.id DESC LIMIT 100",
+                (current_user()["sub"], current_user()["sub"]),
+            ).fetchall()
         return render_template("history.html", transfers=transfers)
-
-    @app.route("/cashier/accounts")
-    @role_required("кассир")
-    def cashier_accounts():
-        """ИБ: кассир видит все счета (для пополнения), но не может их менять кроме как через кассу."""
-        accounts = get_db().execute("SELECT * FROM accounts ORDER BY id").fetchall()
-        return render_template("cashier_accounts.html", accounts=accounts)
 
     return app
